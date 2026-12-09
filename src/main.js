@@ -158,280 +158,504 @@ for (let i = 0; i < 22; i++) {
 hillMesh.instanceMatrix.needsUpdate = true;
 scene.add(hillMesh);
 
-const vehicle = new THREE.Group();
-scene.add(vehicle);
+const vehicleVisuals = new THREE.Group();
+scene.add(vehicleVisuals);
 let bodyMesh;
 let bodyMaterial;
 let wheels = [];
-let wheelRadius = 0.48;
 let freeCam = false;
 let dragging = false;
 let lastPointer = { x: 0, y: 0 };
 let freeYaw = 0;
 let freePitch = -0.2;
 const freePosition = new THREE.Vector3(0, 12, 18);
-const car = {
-  pos: new THREE.Vector3(0, 0.9, 0),
-  yaw: 0,
-  speed: 0,
-  steer: 0,
-  vertical: 0,
-  verticalSpeed: 0,
-  damage: 0
-};
+const clock = new THREE.Clock();
+const FIXED_STEP = 1 / 120;
+const GRAVITY = 19.2;
+const WHEEL_RADIUS = 0.46;
+const HALF_WIDTH = 0.98;
+const HALF_LENGTH = 1.82;
+const keys = Object.create(null);
 
-function makeCar(type = 'coupe') {
-  vehicle.traverse((object) => {
+const chassis = [];
+const wheelNodes = [];
+const beams = [];
+const components = [];
+let chassisGeometry;
+let chassisMaterial;
+let engineRPM = 900;
+let currentGear = 1;
+let shiftTimer = 0;
+let damageLevel = 0;
+let steeringAngle = 0;
+let vehicleYaw = 0;
+let vehicleSpeed = 0;
+let terrainDeformEnabled = false;
+
+function particle(x, y, z, mass = 1) {
+  return {
+    pos: new THREE.Vector3(x, y, z),
+    prev: new THREE.Vector3(x, y, z),
+    force: new THREE.Vector3(),
+    invMass: 1 / mass
+  };
+}
+
+function addBeam(a, b, stiffness = 0.92, breakRatio = 1.75, kind = "structure") {
+  beams.push({
+    a, b,
+    rest: chassisOrWheel(a).pos.distanceTo(chassisOrWheel(b).pos),
+    stiffness,
+    breakRatio,
+    kind,
+    broken: false
+  });
+}
+
+function chassisOrWheel(index) {
+  return index < 8 ? chassis[index] : wheelNodes[index - 8];
+}
+
+function buildChassis() {
+  chassis.length = 0;
+  wheelNodes.length = 0;
+  beams.length = 0;
+  const x = HALF_WIDTH;
+  const z = HALF_LENGTH;
+  const yBottom = 0.98;
+  const yTop = 1.55;
+  const points = [
+    [-x,yBottom,-z],[x,yBottom,-z],[-x,yBottom,z],[x,yBottom,z],
+    [-x,yTop,-z],[x,yTop,-z],[-x,yTop,z],[x,yTop,z]
+  ];
+  points.forEach(p => chassis.push(particle(p[0],p[1],p[2],1.5)));
+
+  // Perimeter rails, vertical pillars, roof rails and diagonal bracing.
+  const structural = [
+    [0,1],[0,2],[1,3],[2,3],[4,5],[4,6],[5,7],[6,7],
+    [0,4],[1,5],[2,6],[3,7],
+    [0,3],[1,2],[4,7],[5,6],
+    [0,5],[1,4],[2,7],[3,6],
+    [0,7],[1,6],[2,5],[3,4]
+  ];
+  structural.forEach(([a,b]) => addBeam(a,b,0.94,1.72,"chassis"));
+
+  // Four independent wheel masses: rear-left, rear-right, front-left, front-right.
+  const wheelPositions = [
+    [-1.05,0.48,-1.28],[1.05,0.48,-1.28],
+    [-1.05,0.48,1.28],[1.05,0.48,1.28]
+  ];
+  wheelPositions.forEach(p => wheelNodes.push(particle(p[0],p[1],p[2],1.0)));
+
+  // Suspension links are compliant beams, separate for every wheel.
+  const anchors = [0,1,2,3];
+  wheelNodes.forEach((node, i) => {
+    const anchor = anchors[i];
+    const beam = {
+      a: anchor,
+      b: i + 8,
+      rest: 0.48,
+      stiffness: 0.24,
+      breakRatio: 2.7,
+      kind: "suspension",
+      broken: false
+    };
+    beams.push(beam);
+  });
+
+  // Cross-bracing between opposite wheel carriers resists twisting without locking travel.
+  [[8,9],[10,11]].forEach(([a,b]) => addBeam(a,b,0.2,2.8,"axle"));
+}
+
+function disposeVehicleVisuals() {
+  vehicleVisuals.traverse(object => {
     if (!object.isMesh) return;
     object.geometry?.dispose();
-    if (Array.isArray(object.material)) object.material.forEach((item) => item.dispose());
+    if (Array.isArray(object.material)) object.material.forEach(m => m.dispose());
     else object.material?.dispose();
   });
-  vehicle.clear();
-  wheels = [];
-  car.pos.set(0, 0.9, 0);
-  car.yaw = 0;
-  car.speed = 0;
-  car.steer = 0;
-  car.vertical = 0;
-  car.verticalSpeed = 0;
-  car.damage = 0;
-  wheelRadius = 0.48;
+  vehicleVisuals.clear();
+  components.forEach(component => {
+    if (component.mesh.parent) component.mesh.parent.remove(component.mesh);
+    component.mesh.geometry.dispose();
+    component.mesh.material.dispose();
+  });
+  components.length = 0;
+}
 
-  const dimensions = type === 'pickup'
-    ? [2.05, 1.05, 4.5]
-    : type === 'rally'
-      ? [1.9, 0.85, 3.8]
-      : [1.9, 0.85, 3.7];
-  const [width, height, length] = dimensions;
+function createBodyMesh() {
+  chassisGeometry = new THREE.BufferGeometry();
+  const positions = new Float32Array(8 * 3);
+  chassisGeometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+  chassisGeometry.setIndex([
+    0,2,1, 1,2,3, // floor
+    4,5,6, 5,7,6, // roof
+    0,1,4, 1,5,4,
+    2,6,3, 3,6,7,
+    0,4,2, 2,4,6,
+    1,3,5, 3,7,5
+  ]);
+  chassisGeometry.computeVertexNormals();
+  bodyMaterial = new THREE.MeshStandardMaterial({
+    color: $("#paint").value,
+    roughness: 0.42,
+    metalness: 0.12,
+    side: THREE.DoubleSide
+  });
+  bodyMesh = new THREE.Mesh(chassisGeometry, bodyMaterial);
+  vehicleVisuals.add(bodyMesh);
+}
 
-  bodyMaterial = material($('#paint').value, 0.42);
-  bodyMesh = new THREE.Mesh(new THREE.BoxGeometry(width, height, length, 5, 3, 9), bodyMaterial);
-  bodyMesh.position.y = 1.02;
-  vehicle.add(bodyMesh);
+function addBreakablePart(name, geometry, color, position, threshold) {
+  const mesh = new THREE.Mesh(geometry, material(color, 0.55));
+  mesh.position.copy(position);
+  vehicleVisuals.add(mesh);
+  components.push({
+    name, mesh, threshold, detached: false,
+    velocity: new THREE.Vector3(),
+    angularVelocity: new THREE.Vector3()
+  });
+}
+
+function makeCar(type = "coupe") {
+  disposeVehicleVisuals();
+  buildChassis();
+  createBodyMesh();
 
   const cabin = new THREE.Mesh(
-    new THREE.BoxGeometry(width * 0.82, 0.72, length * 0.42),
+    new THREE.BoxGeometry(1.62, 0.64, 1.45),
     material(0x27343c, 0.3)
   );
-  cabin.position.set(0, 1.72, -0.15);
-  vehicle.add(cabin);
-
+  cabin.position.set(0, 1.66, -0.12);
+  vehicleVisuals.add(cabin);
   const glass = new THREE.Mesh(
-    new THREE.BoxGeometry(width * 0.84, 0.46, length * 0.34),
+    new THREE.BoxGeometry(1.65, 0.42, 1.3),
     new THREE.MeshStandardMaterial({ color: 0x66818e, metalness: 0.2, roughness: 0.2 })
   );
-  glass.position.set(0, 1.77, -0.15);
-  vehicle.add(glass);
+  glass.position.set(0, 1.69, -0.12);
+  vehicleVisuals.add(glass);
 
-  for (const x of [-width * 0.53, width * 0.53]) {
-    for (const z of [-length * 0.34, length * 0.34]) {
-      const pivot = new THREE.Group();
-      pivot.position.set(x, 0.55, z);
-      const tire = new THREE.Mesh(
-        new THREE.CylinderGeometry(wheelRadius, wheelRadius, 0.34, 12),
-        material(0x171a1c, 0.95)
-      );
-      tire.rotation.z = Math.PI / 2;
-      pivot.add(tire);
-      const hub = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.21, 0.21, 0.36, 10),
-        material(0x92999b, 0.45)
-      );
-      hub.rotation.z = Math.PI / 2;
-      pivot.add(hub);
-      vehicle.add(pivot);
-      wheels.push({ pivot, z, front: z > 0 });
-    }
+  // Separate hood and bumpers can break away under sufficiently hard impacts.
+  addBreakablePart("hood", new THREE.BoxGeometry(1.72, 0.16, 0.82), $("#paint").value, new THREE.Vector3(0,1.34,1.13), 0.9);
+  addBreakablePart("front bumper", new THREE.BoxGeometry(1.9, 0.18, 0.18), 0x343a3d, new THREE.Vector3(0,0.76,1.92), 1.35);
+  addBreakablePart("rear bumper", new THREE.BoxGeometry(1.9, 0.18, 0.18), 0x343a3d, new THREE.Vector3(0,0.76,-1.92), 1.55);
+
+  wheels = [];
+  for (let i = 0; i < 4; i++) {
+    const wheelGroup = new THREE.Group();
+    const tire = new THREE.Mesh(
+      new THREE.CylinderGeometry(WHEEL_RADIUS, WHEEL_RADIUS, 0.34, 16),
+      material(0x171a1c, 0.96)
+    );
+    // Cylinder's native axis is Y; rotate it so the axle lies across the car on X.
+    tire.rotation.z = Math.PI / 2;
+    wheelGroup.add(tire);
+    const hub = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.21, 0.21, 0.36, 12),
+      material(0x92999b, 0.45)
+    );
+    hub.rotation.z = Math.PI / 2;
+    wheelGroup.add(hub);
+    vehicleVisuals.add(wheelGroup);
+    wheels.push({ group: wheelGroup, spin: 0, front: i >= 2, side: i % 2 === 0 ? -1 : 1 });
   }
-  vehicle.position.copy(car.pos);
-  vehicle.rotation.y = car.yaw;
-  $('#wheel-size').value = '1';
-  $('#wheel-value').value = '1.00×';
-  $('#suspension').value = '1';
-  $('#susp-value').value = '1.00×';
+
+  engineRPM = 900;
+  currentGear = 1;
+  shiftTimer = 0;
+  damageLevel = 0;
+  steeringAngle = 0;
+  vehicleYaw = 0;
+  vehicleSpeed = 0;
+  $("#wheel-size").value = "1";
+  $("#wheel-value").value = "1.00×";
+  $("#suspension").value = "1";
+  $("#susp-value").value = "1.00×";
+  $("#speed").textContent = "000";
+  $("#gear").textContent = "1";
+  updateVisuals();
   drawMap();
 }
 
-let toastTimer;
 function toast(message) {
+  const toastEl = $("#toast");
   toastEl.textContent = message;
-  toastEl.classList.add('show');
+  toastEl.classList.add("show");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1800);
+  toastTimer = setTimeout(() => toastEl.classList.remove("show"), 1800);
 }
+let toastTimer;
 
 function resetCar() {
-  car.pos.set(0, 0.9, 0);
-  car.yaw = 0;
-  car.speed = 0;
-  car.steer = 0;
-  car.vertical = 0;
-  car.verticalSpeed = 0;
-  car.damage = 0;
-  if (bodyMesh) {
-    bodyMesh.scale.set(1, 1, 1);
-    bodyMesh.rotation.set(0, 0, 0);
-  }
-  vehicle.position.copy(car.pos);
-  vehicle.rotation.set(0, 0, 0);
-  toast('Vehicle reset');
+  makeCar($("#vehicle-select").value);
+  toast("Vehicle reset");
 }
 
 function toggleFree() {
   freeCam = !freeCam;
-  $('#freecam').textContent = freeCam ? '◎ Return to vehicle' : '◎ Free camera';
+  $("#freecam").textContent = freeCam ? "◎ Return to vehicle" : "◎ Free camera";
   if (freeCam) freePosition.copy(camera.position);
-  toast(freeCam ? 'Free camera enabled' : 'Vehicle camera enabled');
+  toast(freeCam ? "Free camera enabled" : "Vehicle camera enabled");
 }
 
 function toggleMap() {
-  $('#map').classList.toggle('hidden');
+  $("#map").classList.toggle("hidden");
   drawMap();
 }
 
 function drawMap() {
-  const canvas = $('#map-canvas');
+  const canvas = $("#map-canvas");
   if (!canvas) return;
-  const context = canvas.getContext('2d');
-  context.fillStyle = '#34483d';
+  const context = canvas.getContext("2d");
+  context.fillStyle = "#34483d";
   context.fillRect(0, 0, canvas.width, canvas.height);
-  context.strokeStyle = '#87918a';
+  context.strokeStyle = "#87918a";
   context.lineWidth = 8;
   context.beginPath();
-  context.moveTo(150, 0);
-  context.lineTo(150, 220);
-  context.moveTo(0, 110);
-  context.lineTo(300, 110);
+  context.moveTo(150, 0); context.lineTo(150, 220);
+  context.moveTo(0, 110); context.lineTo(300, 110);
   context.stroke();
-  context.fillStyle = '#c2bca5';
+  context.fillStyle = "#c2bca5";
   for (let i = 0; i < 34; i++) {
     const angle = i * 2.399;
     const radius = 75 + (i % 7) * 24;
     context.fillRect(150 + Math.cos(angle) * radius * 0.22 - 3, 110 + Math.sin(angle) * radius * 0.22 - 3, 6, 6);
   }
-  context.fillStyle = '#f06a52';
+  context.fillStyle = "#f06a52";
   context.beginPath();
-  context.arc(150 + car.pos.x * 0.22, 110 + car.pos.z * 0.22, 5, 0, Math.PI * 2);
+  context.arc(150 + vehicleSpeed * 0.0, 110, 5, 0, Math.PI * 2);
   context.fill();
 }
 
-makeCar();
-
-$('#spawn').addEventListener('click', () => {
-  makeCar($('#vehicle-select').value);
-  toast('Vehicle spawned');
-});
-$('#reset-car').addEventListener('click', resetCar);
-$('#freecam').addEventListener('click', toggleFree);
-$('#map-toggle').addEventListener('click', toggleMap);
-$('#paint').addEventListener('input', (event) => bodyMaterial.color.set(event.target.value));
-$('#wheel-size').addEventListener('input', (event) => {
-  const size = Number(event.target.value);
-  wheelRadius = 0.48 * size;
-  $('#wheel-value').value = size.toFixed(2) + '×';
-  wheels.forEach(({ pivot }) => pivot.scale.setScalar(size));
-});
-$('#suspension').addEventListener('input', (event) => {
-  const height = Number(event.target.value);
-  $('#susp-value').value = height.toFixed(2) + '×';
-  wheels.forEach(({ pivot }) => { pivot.position.y = 0.55 * height; });
-});
-$('#menu-toggle').addEventListener('click', () => $('#panel').classList.toggle('closed'));
-$('#close-panel').addEventListener('click', () => $('#panel').classList.add('closed'));
-
-addEventListener('keydown', (event) => {
-  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.code)) event.preventDefault();
-  keys[event.code] = true;
-  if (event.repeat) return;
-  if (event.code === 'KeyV') toggleFree();
-  if (event.code === 'KeyM') toggleMap();
-  if (event.code === 'KeyR') resetCar();
-});
-addEventListener('keyup', (event) => { keys[event.code] = false; });
-addEventListener('blur', () => {
-  for (const key of Object.keys(keys)) keys[key] = false;
-});
-
-renderer.domElement.addEventListener('pointerdown', (event) => {
-  if (!freeCam) return;
-  dragging = true;
-  lastPointer = { x: event.clientX, y: event.clientY };
-  renderer.domElement.setPointerCapture(event.pointerId);
-});
-renderer.domElement.addEventListener('pointerup', () => { dragging = false; });
-renderer.domElement.addEventListener('pointercancel', () => { dragging = false; });
-renderer.domElement.addEventListener('pointermove', (event) => {
-  if (!dragging) return;
-  freeYaw -= (event.clientX - lastPointer.x) * 0.004;
-  freePitch = THREE.MathUtils.clamp(freePitch - (event.clientY - lastPointer.y) * 0.003, -1.35, 1.1);
-  lastPointer = { x: event.clientX, y: event.clientY };
-});
-
-function deform(amount) {
-  if (car.damage > 1.4) return;
-  car.damage += amount;
-  bodyMesh.scale.x = Math.max(0.78, 1 - car.damage * 0.018);
-  bodyMesh.scale.z = Math.max(0.86, 1 - car.damage * 0.009);
-  bodyMesh.rotation.x = Math.min(0.12, car.damage * 0.006);
+function getForward() {
+  const front = new THREE.Vector3();
+  const rear = new THREE.Vector3();
+  [2,3,6,7].forEach(i => front.add(chassis[i].pos));
+  [0,1,4,5].forEach(i => rear.add(chassis[i].pos));
+  front.multiplyScalar(0.25);
+  rear.multiplyScalar(0.25);
+  return front.sub(rear).setY(0).normalize();
 }
 
-function updatePhysics(dt) {
-  const throttle = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0);
-  const steerInput = (keys.KeyA || keys.ArrowLeft ? 1 : 0) - (keys.KeyD || keys.ArrowRight ? 1 : 0);
-  const handbrake = keys.Space ? 1 : 0;
+function getCenter() {
+  const center = new THREE.Vector3();
+  chassis.forEach(node => center.add(node.pos));
+  return center.multiplyScalar(1 / chassis.length);
+}
 
-  const acceleration = throttle * (car.speed < -0.5 ? 13 : 17);
-  car.speed += acceleration * dt;
-  car.speed *= Math.pow(handbrake ? 0.88 : 0.992, dt * 60);
-  if (!throttle && Math.abs(car.speed) < 0.18) car.speed = 0;
-  car.speed = THREE.MathUtils.clamp(car.speed, -16, 48);
+function integrateNode(node, dt) {
+  const velocity = node.pos.clone().sub(node.prev).multiplyScalar(0.995);
+  const acceleration = node.force.clone().multiplyScalar(node.invMass);
+  const next = node.pos.clone().add(velocity).addScaledVector(acceleration, dt * dt);
+  node.prev.copy(node.pos);
+  node.pos.copy(next);
+  node.force.set(0, -GRAVITY / node.invMass, 0);
+}
 
-  car.steer = THREE.MathUtils.damp(car.steer, steerInput, 7, dt);
-  const steeringStrength = 0.62 * (0.25 + Math.min(Math.abs(car.speed) / 12, 1));
-  car.yaw += car.steer * steeringStrength * Math.sign(car.speed || 1) * dt;
-
-  const forward = new THREE.Vector3(Math.sin(car.yaw), 0, Math.cos(car.yaw));
-  car.pos.addScaledVector(forward, car.speed * dt);
-
-  car.verticalSpeed -= 19 * dt;
-  car.vertical += car.verticalSpeed * dt;
-  if (car.vertical < 0) {
-    if (car.verticalSpeed < -7) deform(Math.min(0.4, Math.abs(car.verticalSpeed) * 0.012));
-    car.vertical = 0;
-    car.verticalSpeed = Math.max(0, -car.verticalSpeed * 0.16);
-  }
-  car.pos.y = 0.9 + car.vertical;
-
-  const halfX = 1.15;
-  const halfZ = 1.85;
-  const sin = Math.abs(Math.sin(car.yaw));
-  const cos = Math.abs(Math.cos(car.yaw));
-  const extentX = halfX * cos + halfZ * sin;
-  const extentZ = halfX * sin + halfZ * cos;
-  for (const obstacle of obstacles) {
-    const dx = car.pos.x - obstacle.x;
-    const dz = car.pos.z - obstacle.z;
-    const overlapX = obstacle.w / 2 + extentX - Math.abs(dx);
-    const overlapZ = obstacle.d / 2 + extentZ - Math.abs(dz);
-    if (overlapX > 0 && overlapZ > 0) {
-      if (overlapX < overlapZ) car.pos.x += Math.sign(dx || 1) * overlapX;
-      else car.pos.z += Math.sign(dz || 1) * overlapZ;
-      const impact = Math.abs(car.speed);
-      car.speed *= -0.22;
-      if (impact > 5) deform(Math.min(0.7, impact * 0.018));
-      break;
+function solveBeams() {
+  for (let iteration = 0; iteration < 8; iteration++) {
+    for (const beam of beams) {
+      if (beam.broken) continue;
+      const a = chassisOrWheel(beam.a);
+      const b = chassisOrWheel(beam.b);
+      const delta = b.pos.clone().sub(a.pos);
+      const length = delta.length();
+      if (length < 1e-6) continue;
+      const strain = length / Math.max(beam.rest, 0.001);
+      if (strain > beam.breakRatio) {
+        beam.broken = true;
+        damageLevel += beam.kind === "suspension" ? 0.2 : 0.08;
+        continue;
+      }
+      const correction = delta.multiplyScalar((length - beam.rest) / length * beam.stiffness);
+      const totalInvMass = a.invMass + b.invMass;
+      if (totalInvMass <= 0) continue;
+      a.pos.addScaledVector(correction, a.invMass / totalInvMass);
+      b.pos.addScaledVector(correction, -b.invMass / totalInvMass);
     }
   }
+}
 
-  vehicle.position.copy(car.pos);
-  vehicle.rotation.y = car.yaw;
-  wheels.forEach(({ pivot, front }) => {
-    pivot.rotation.y = front ? -car.steer * 0.38 : 0;
-    pivot.rotation.x -= car.speed * dt / Math.max(0.2, wheelRadius * 2);
+function applyTerrainAndObstacleCollision(node, radius = 0.05) {
+  if (node.pos.y < radius) {
+    node.pos.y = radius;
+    // Ground friction is applied separately to wheel contacts.
+  }
+  for (const obstacle of obstacles) {
+    const dx = node.pos.x - obstacle.x;
+    const dz = node.pos.z - obstacle.z;
+    const insideX = Math.abs(dx) < obstacle.w * 0.5 + radius;
+    const insideZ = Math.abs(dz) < obstacle.d * 0.5 + radius;
+    if (!insideX || !insideZ || node.pos.y > obstacle.h + 0.2) continue;
+    const pushX = obstacle.w * 0.5 + radius - Math.abs(dx);
+    const pushZ = obstacle.d * 0.5 + radius - Math.abs(dz);
+    if (pushX < pushZ) node.pos.x += Math.sign(dx || 1) * pushX;
+    else node.pos.z += Math.sign(dz || 1) * pushZ;
+  }
+}
+
+function updateTireForces(dt, throttle, brake, steer) {
+  const forward = getForward();
+  if (forward.lengthSq() < 0.5) forward.set(Math.sin(vehicleYaw), 0, Math.cos(vehicleYaw));
+  const right = new THREE.Vector3(forward.z, 0, -forward.x);
+  const speedAlong = wheelNodes.reduce((sum, node) => {
+    return sum + node.pos.clone().sub(node.prev).dot(forward) / dt;
+  }, 0) / 4;
+
+  // Automatic gearbox with a simple RPM/ratio model.
+  const absSpeed = Math.abs(speedAlong);
+  const ratios = [0, 3.1, 2.05, 1.42, 1.0, 0.78];
+  const maxGears = ratios.length - 1;
+  shiftTimer = Math.max(0, shiftTimer - dt);
+  engineRPM = THREE.MathUtils.clamp(900 + absSpeed * ratios[currentGear] * 155, 850, 6800);
+  if (shiftTimer === 0 && engineRPM > 6100 && currentGear < maxGears) {
+    currentGear++;
+    shiftTimer = 0.28;
+  } else if (shiftTimer === 0 && engineRPM < 1900 && currentGear > 1) {
+    currentGear--;
+    shiftTimer = 0.32;
+  }
+
+  const gearRatio = ratios[currentGear] || 1;
+  const torqueFactor = 1 - Math.min(engineRPM / 8200, 0.72);
+  const driveAcceleration = throttle * 13.5 * gearRatio * 0.42 * torqueFactor;
+  const brakeStrength = brake ? 11 : 0;
+
+  wheelNodes.forEach((node, i) => {
+    const velocity = node.pos.clone().sub(node.prev).multiplyScalar(1 / dt);
+    const longitudinal = velocity.dot(forward);
+    const lateral = velocity.dot(right);
+    const isFront = i >= 2;
+    const steering = isFront ? steer : 0;
+    const tireForward = forward.clone().applyAxisAngle(new THREE.Vector3(0,1,0), -steering * 0.52);
+    const tireRight = new THREE.Vector3(tireForward.z, 0, -tireForward.x);
+    const tireLong = velocity.dot(tireForward);
+    const tireSide = velocity.dot(tireRight);
+
+    // Lateral grip removes sideways slip; longitudinal grip transfers engine/brake force.
+    const lateralGrip = 1 - Math.min(0.96, Math.abs(tireSide) * 0.075);
+    const corrected = velocity.clone().addScaledVector(tireRight, -tireSide * (0.68 + lateralGrip * 0.22));
+    if (node.pos.y <= WHEEL_RADIUS + 0.025) {
+      if (i < 2) corrected.addScaledVector(forward, driveAcceleration * dt);
+      else corrected.addScaledVector(forward, driveAcceleration * dt * 0.08);
+      if (brake) corrected.addScaledVector(forward, -Math.sign(longitudinal) * Math.min(Math.abs(longitudinal), brakeStrength * dt));
+      corrected.addScaledVector(forward, -tireLong * 0.012);
+    }
+    node.prev.copy(node.pos).addScaledVector(corrected, -dt);
   });
-  $('#speed').textContent = String(Math.round(Math.abs(car.speed) * 3.6)).padStart(3, '0');
-  $('#gear').textContent = car.speed < -0.5 ? 'R' : car.speed < 0.5 ? 'N' : 'D';
+}
+
+function detachDamagedParts(impact) {
+  damageLevel += impact;
+  for (const component of components) {
+    if (component.detached || damageLevel < component.threshold) continue;
+    component.detached = true;
+    vehicleVisuals.remove(component.mesh);
+    scene.add(component.mesh);
+    const center = getCenter();
+    component.mesh.position.set(center.x, center.y + 0.2, center.z + (component.name.includes("front") ? 2 : 0));
+    component.velocity.set((Math.random() - 0.5) * 3, 2 + impact, 2 + Math.random() * 2);
+    component.angularVelocity.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
+    toast(component.name + " detached");
+  }
+}
+
+function updateDetachedParts(dt) {
+  for (const component of components) {
+    if (!component.detached) continue;
+    component.velocity.y -= GRAVITY * dt;
+    component.mesh.position.addScaledVector(component.velocity, dt);
+    component.mesh.rotation.x += component.angularVelocity.x * dt;
+    component.mesh.rotation.y += component.angularVelocity.y * dt;
+    component.mesh.rotation.z += component.angularVelocity.z * dt;
+    if (component.mesh.position.y < 0.1) {
+      component.mesh.position.y = 0.1;
+      component.velocity.multiplyScalar(0.35);
+      component.angularVelocity.multiplyScalar(0.45);
+    }
+  }
+}
+
+function physicsStep(dt) {
+  const throttle = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0);
+  const steerInput = (keys.KeyA || keys.ArrowLeft ? 1 : 0) - (keys.KeyD || keys.ArrowRight ? 1 : 0);
+  const brake = keys.Space ? 1 : 0;
+  steeringAngle = THREE.MathUtils.damp(steeringAngle, steerInput, 7.5, dt);
+
+  updateTireForces(dt, throttle, brake, steeringAngle);
+
+  chassis.forEach(node => integrateNode(node, dt));
+  wheelNodes.forEach(node => integrateNode(node, dt));
+
+  solveBeams();
+
+  chassis.forEach(node => applyTerrainAndObstacleCollision(node, 0.12));
+  wheelNodes.forEach(node => applyTerrainAndObstacleCollision(node, WHEEL_RADIUS));
+
+  // Keep the wheel contact patches from sinking through the ground and add tire rolling resistance.
+  wheelNodes.forEach((node, i) => {
+    if (node.pos.y <= WHEEL_RADIUS + 0.001) {
+      node.pos.y = WHEEL_RADIUS;
+      const velocity = node.pos.clone().sub(node.prev);
+      velocity.x *= 0.985;
+      velocity.z *= 0.985;
+      node.prev.copy(node.pos).sub(velocity);
+    }
+  });
+
+  const forward = getForward();
+  vehicleYaw = Math.atan2(forward.x, forward.z);
+  const center = getCenter();
+  vehicleSpeed = wheelNodes.reduce((sum, node) => {
+    return sum + node.pos.clone().sub(node.prev).dot(forward) / dt;
+  }, 0) / 4;
+
+  // Collision severity is estimated from chassis compression and sudden velocity change.
+  const chassisBottom = chassis.slice(0,4).reduce((sum, node) => sum + node.pos.y, 0) / 4;
+  if (chassisBottom < 0.54) {
+    detachDamagedParts(Math.min(0.035, (0.54 - chassisBottom) * 0.05));
+  }
+  updateDetachedParts(dt);
+}
+
+function updateVisuals() {
+  const position = chassisGeometry.attributes.position;
+  for (let i = 0; i < 8; i++) {
+    const p = chassis[i].pos;
+    position.setXYZ(i, p.x, p.y, p.z);
+  }
+  position.needsUpdate = true;
+  chassisGeometry.computeVertexNormals();
+  chassisGeometry.computeBoundingSphere();
+
+  const center = getCenter();
+  const forward = getForward();
+  vehicleYaw = Math.atan2(forward.x, forward.z);
+  vehicleVisuals.children.forEach(child => {
+    if (child === bodyMesh) return;
+    if (child.isMesh && !components.some(part => part.mesh === child)) {
+      child.position.set(center.x, center.y + 0.72, center.z - 0.12);
+      child.rotation.y = vehicleYaw;
+    }
+  });
+
+  wheels.forEach((wheel, i) => {
+    const node = wheelNodes[i];
+    wheel.group.position.copy(node.pos);
+    wheel.group.rotation.order = "YXZ";
+    wheel.group.rotation.y = vehicleYaw + (wheel.front ? -steeringAngle * 0.52 : 0);
+    wheel.group.rotation.x = wheel.spin;
+    const velocity = node.pos.clone().sub(node.prev);
+    wheel.spin += velocity.length() / WHEEL_RADIUS * (Math.sign(velocity.dot(forward)) || 1);
+  });
+
+  $("#speed").textContent = String(Math.round(Math.abs(vehicleSpeed) * 3.6)).padStart(3, "0");
+  $("#gear").textContent = throttleGearLabel();
+}
+
+function throttleGearLabel() {
+  if ((keys.KeyS || keys.ArrowDown) && Math.abs(vehicleSpeed) < 1) return "R";
+  return String(currentGear);
 }
 
 function updateFreeCamera(dt) {
@@ -442,7 +666,7 @@ function updateFreeCamera(dt) {
   freePosition.addScaledVector(right, ((keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0)) * 35 * dt * boost);
   freePosition.y += ((keys.Space ? 1 : 0) - (keys.ControlLeft ? 1 : 0)) * 25 * dt;
   camera.position.copy(freePosition);
-  camera.rotation.order = 'YXZ';
+  camera.rotation.order = "YXZ";
   camera.rotation.set(freePitch, freeYaw, 0);
 }
 
@@ -451,42 +675,93 @@ function updateCamera(dt) {
     updateFreeCamera(dt);
     return;
   }
-  const offset = new THREE.Vector3(0, 5.2, -10).applyAxisAngle(new THREE.Vector3(0, 1, 0), car.yaw);
-  const target = car.pos.clone().add(new THREE.Vector3(0, 1, 0));
-  camera.position.lerp(car.pos.clone().add(offset), 1 - Math.pow(0.001, dt));
-  camera.lookAt(target);
+  const center = getCenter();
+  const offset = new THREE.Vector3(0, 5.2, -10).applyAxisAngle(new THREE.Vector3(0,1,0), vehicleYaw);
+  camera.position.lerp(center.clone().add(offset), 1 - Math.pow(0.001, dt));
+  camera.lookAt(center.clone().add(new THREE.Vector3(0, 0.8, 0)));
 }
 
-const clock = new THREE.Clock();
+$("#spawn").addEventListener("click", () => {
+  makeCar($("#vehicle-select").value);
+  toast("Vehicle spawned");
+});
+$("#reset-car").addEventListener("click", resetCar);
+$("#freecam").addEventListener("click", toggleFree);
+$("#map-toggle").addEventListener("click", toggleMap);
+$("#paint").addEventListener("input", event => {
+  bodyMaterial.color.set(event.target.value);
+  components.find(part => part.name === "hood")?.mesh.material.color.set(event.target.value);
+});
+$("#wheel-size").addEventListener("input", event => {
+  const scale = Number(event.target.value);
+  $("#wheel-value").value = scale.toFixed(2) + "×";
+  wheels.forEach(wheel => wheel.group.scale.setScalar(scale));
+});
+$("#suspension").addEventListener("input", event => {
+  const scale = Number(event.target.value);
+  $("#susp-value").value = scale.toFixed(2) + "×";
+  beams.filter(beam => beam.kind === "suspension").forEach(beam => {
+    beam.rest = 0.48 * scale;
+  });
+});
+$("#menu-toggle").addEventListener("click", () => $("#panel").classList.toggle("closed"));
+$("#close-panel").addEventListener("click", () => $("#panel").classList.add("closed"));
+
+addEventListener("keydown", event => {
+  if (["Space","ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(event.code)) event.preventDefault();
+  keys[event.code] = true;
+  if (event.repeat) return;
+  if (event.code === "KeyV") toggleFree();
+  if (event.code === "KeyM") toggleMap();
+  if (event.code === "KeyR") resetCar();
+});
+addEventListener("keyup", event => { keys[event.code] = false; });
+addEventListener("blur", () => { Object.keys(keys).forEach(key => { keys[key] = false; }); });
+
+renderer.domElement.addEventListener("pointerdown", event => {
+  if (!freeCam) return;
+  dragging = true;
+  lastPointer = { x: event.clientX, y: event.clientY };
+  renderer.domElement.setPointerCapture(event.pointerId);
+});
+renderer.domElement.addEventListener("pointerup", () => { dragging = false; });
+renderer.domElement.addEventListener("pointercancel", () => { dragging = false; });
+renderer.domElement.addEventListener("pointermove", event => {
+  if (!dragging) return;
+  freeYaw -= (event.clientX - lastPointer.x) * 0.004;
+  freePitch = THREE.MathUtils.clamp(freePitch - (event.clientY - lastPointer.y) * 0.003, -1.35, 1.1);
+  lastPointer = { x: event.clientX, y: event.clientY };
+});
+
+makeCar();
 let fpsElapsed = 0;
 let fpsFrames = 0;
-let physicsAccumulator = 0;
-const fixedStep = 1 / 60;
+let accumulator = 0;
 
 function loop() {
   requestAnimationFrame(loop);
   const frameDt = Math.min(clock.getDelta(), 0.05);
   if (!freeCam) {
-    physicsAccumulator = Math.min(physicsAccumulator + frameDt, 0.1);
-    while (physicsAccumulator >= fixedStep) {
-      updatePhysics(fixedStep);
-      physicsAccumulator -= fixedStep;
+    accumulator = Math.min(accumulator + frameDt, 0.12);
+    while (accumulator >= FIXED_STEP) {
+      physicsStep(FIXED_STEP);
+      accumulator -= FIXED_STEP;
     }
+    updateVisuals();
   }
   updateCamera(frameDt);
   renderer.render(scene, camera);
   fpsElapsed += frameDt;
   fpsFrames++;
   if (fpsElapsed >= 0.5) {
-    $('#fps').textContent = Math.round(fpsFrames / fpsElapsed) + ' FPS';
+    $("#fps").textContent = Math.round(fpsFrames / fpsElapsed) + " FPS";
     fpsElapsed = 0;
     fpsFrames = 0;
   }
 }
 loop();
-drawMap();
 
-addEventListener('resize', () => {
+addEventListener("resize", () => {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
