@@ -354,9 +354,9 @@ function makeCar(type = "coupe") {
   vehicleVisuals.add(glass);
 
   // Separate hood and bumpers can break away under sufficiently hard impacts.
-  addBreakablePart("hood", new THREE.BoxGeometry(1.72, 0.16, 0.82), $("#paint").value, new THREE.Vector3(0,1.34,1.13), 0.9);
-  addBreakablePart("front bumper", new THREE.BoxGeometry(1.9, 0.18, 0.18), 0x343a3d, new THREE.Vector3(0,0.76,1.92), 1.35);
-  addBreakablePart("rear bumper", new THREE.BoxGeometry(1.9, 0.18, 0.18), 0x343a3d, new THREE.Vector3(0,0.76,-1.92), 1.55);
+  addBreakablePart("hood", new THREE.BoxGeometry(1.72, 0.16, 0.82), $("#paint").value, new THREE.Vector3(0,0.075,1.13), 0.9);
+  addBreakablePart("front bumper", new THREE.BoxGeometry(1.9, 0.18, 0.18), 0x343a3d, new THREE.Vector3(0,-0.505,1.92), 1.35);
+  addBreakablePart("rear bumper", new THREE.BoxGeometry(1.9, 0.18, 0.18), 0x343a3d, new THREE.Vector3(0,-0.505,-1.92), 1.55);
 
   wheels = [];
   for (let i = 0; i < 4; i++) {
@@ -665,6 +665,9 @@ function physicsStep(dt) {
 
   const forward = getForward();
   vehicleYaw = Math.atan2(forward.x, forward.z);
+  wheelNodes.forEach((node, i) => {
+    wheels[i].spin += node.pos.clone().sub(node.prev).dot(forward) / Math.max(0.2, wheelRadius);
+  });
   const center = getCenter();
   vehicleSpeed = wheelNodes.reduce((sum, node) => {
     return sum + node.pos.clone().sub(node.prev).dot(forward) / dt;
@@ -679,7 +682,7 @@ function physicsStep(dt) {
   updateDetachedParts(dt);
 }
 
-function updateVisuals(frameDt = FIXED_STEP) {
+function updateVisuals() {
   const position = chassisGeometry.attributes.position;
   for (let i = 0; i < 8; i++) {
     const p = chassis[i].pos;
@@ -695,7 +698,7 @@ function updateVisuals(frameDt = FIXED_STEP) {
   vehicleVisuals.children.forEach(child => {
     if (child === bodyMesh) return;
     if (child.isMesh && !components.some(part => part.mesh === child)) {
-      child.position.set(center.x, center.y + 0.72, center.z - 0.12);
+      child.position.set(center.x, center.y + 0.42, center.z - 0.12);
       child.rotation.y = vehicleYaw;
     }
   });
@@ -712,8 +715,7 @@ function updateVisuals(frameDt = FIXED_STEP) {
     // Steering pivot turns around world-up; the nested wheel spins independently around its axle.
     wheel.group.rotation.set(0, vehicleYaw + (wheel.front ? -steeringAngle * 0.52 : 0), 0);
     wheel.spinGroup.rotation.set(wheel.spin, 0, 0);
-    const velocity = node.pos.clone().sub(node.prev);
-    wheel.spin += velocity.dot(forward) * (frameDt / FIXED_STEP) / Math.max(0.2, wheelRadius);
+    // Wheel spin is advanced in the fixed physics step below.
   });
 
   $("#speed").textContent = String(Math.round(Math.abs(vehicleSpeed) * 3.6)).padStart(3, "0");
@@ -817,7 +819,7 @@ function loop() {
       physicsStep(FIXED_STEP);
       accumulator -= FIXED_STEP;
     }
-    updateVisuals(frameDt);
+    updateVisuals();
   }
   updateCamera(frameDt);
   renderer.render(scene, camera);
