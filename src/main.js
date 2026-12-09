@@ -329,6 +329,7 @@ function addBreakablePart(name, geometry, color, position, threshold) {
   vehicleVisuals.add(mesh);
   components.push({
     name, mesh, threshold, detached: false,
+    localPosition: position.clone(),
     velocity: new THREE.Vector3(),
     angularVelocity: new THREE.Vector3()
   });
@@ -439,9 +440,14 @@ function drawMap() {
     const radius = 75 + (i % 7) * 24;
     context.fillRect(150 + Math.cos(angle) * radius * 0.22 - 3, 110 + Math.sin(angle) * radius * 0.22 - 3, 6, 6);
   }
+  const center = getCenter();
   context.fillStyle = "#f06a52";
   context.beginPath();
-  context.arc(150 + vehicleSpeed * 0.0, 110, 5, 0, Math.PI * 2);
+  context.arc(
+    THREE.MathUtils.clamp(150 + center.x * 0.22, 4, 296),
+    THREE.MathUtils.clamp(110 + center.z * 0.22, 4, 216),
+    5, 0, Math.PI * 2
+  );
   context.fill();
 }
 
@@ -567,15 +573,16 @@ function updateTireForces(dt, throttle, brake, steer) {
   });
 }
 
-function detachDamagedParts(impact) {
-  damageLevel += impact;
+function detachDamagedParts(impact, alreadyCounted = false) {
+  if (!alreadyCounted) damageLevel += impact;
   for (const component of components) {
     if (component.detached || damageLevel < component.threshold) continue;
     component.detached = true;
     vehicleVisuals.remove(component.mesh);
     scene.add(component.mesh);
     const center = getCenter();
-    component.mesh.position.set(center.x, center.y + 0.2, center.z + (component.name.includes("front") ? 2 : 0));
+    const offset = component.localPosition.clone().applyAxisAngle(new THREE.Vector3(0,1,0), vehicleYaw);
+    component.mesh.position.copy(center).add(offset);
     component.velocity.set((Math.random() - 0.5) * 3, 2 + impact, 2 + Math.random() * 2);
     component.angularVelocity.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
     toast(component.name + " detached");
@@ -609,7 +616,10 @@ function physicsStep(dt) {
   chassis.forEach(node => integrateNode(node, dt));
   wheelNodes.forEach(node => integrateNode(node, dt));
 
+  const damageBeforeBeams = damageLevel;
   solveBeams();
+  const beamDamage = damageLevel - damageBeforeBeams;
+  if (beamDamage > 0) detachDamagedParts(beamDamage, true);
 
   chassis.forEach(node => applyTerrainAndObstacleCollision(node, 0.12));
   wheelNodes.forEach(node => applyTerrainAndObstacleCollision(node, wheelRadius));
@@ -660,6 +670,12 @@ function updateVisuals() {
       child.position.set(center.x, center.y + 0.72, center.z - 0.12);
       child.rotation.y = vehicleYaw;
     }
+  });
+  components.forEach(component => {
+    if (component.detached) return;
+    const offset = component.localPosition.clone().applyAxisAngle(new THREE.Vector3(0,1,0), vehicleYaw);
+    component.mesh.position.copy(center).add(offset);
+    component.mesh.rotation.y = vehicleYaw;
   });
 
   wheels.forEach((wheel, i) => {
