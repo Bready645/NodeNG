@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#10151b">
+  <title>NodeNG — Vehicle Sandbox</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script type="importmap">
+    {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"}}
+  </script>
+</head>
+<body>
+  <div id="game"></div>
+  <header class="topbar">
+    <a class="brand" href="./">NODE<span>NG</span></a>
+    <div class="status"><i></i> SANDBOX <span id="fps">-- FPS</span></div>
+    <button id="menu-toggle" class="icon-btn" aria-label="Toggle menu">☰</button>
+  </header>
+  <aside id="panel" class="panel">
+    <div class="panel-head"><div><small>VEHICLE LAB</small><h1>Sandbox</h1></div><button id="close-panel" class="icon-btn">×</button></div>
+    <label class="field-label" for="vehicle-select">VEHICLE</label>
+    <select id="vehicle-select"><option value="coupe">NG Coupe</option><option value="pickup">NG Utility</option><option value="rally">NG Rally</option></select>
+    <button id="spawn" class="primary">＋ Spawn vehicle</button>
+    <div class="section-title">CUSTOMIZATION</div>
+    <label class="field-label" for="paint">BODY PAINT</label>
+    <input id="paint" type="color" value="#d94b3d">
+    <label class="field-label" for="wheel-size">WHEEL SIZE <output id="wheel-value">1.00×</output></label>
+    <input id="wheel-size" type="range" min=".8" max="1.35" step=".01" value="1">
+    <label class="field-label" for="suspension">SUSPENSION HEIGHT <output id="susp-value">1.00×</output></label>
+    <input id="suspension" type="range" min=".7" max="1.4" step=".01" value="1">
+    <div class="section-title">WORLD</div>
+    <button id="reset-car" class="secondary">↻ Reset vehicle</button>
+    <button id="freecam" class="secondary">◎ Free camera <kbd>V</kbd></button>
+    <button id="map-toggle" class="secondary">▦ World map <kbd>M</kbd></button>
+    <div class="help">
+      <div class="section-title">CONTROLS</div>
+      <p><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Drive · <kbd>SPACE</kbd> Handbrake</p>
+      <p><kbd>R</kbd> Reset · <kbd>V</kbd> Free camera · <kbd>M</kbd> Map</p>
+      <p>Free camera: <kbd>WASD</kbd> move · mouse drag look · <kbd>SHIFT</kbd> boost</p>
+    </div>
+    <div class="panel-foot">NODE NG <span>EARLY ACCESS · 0.1.0</span></div>
+  </aside>
+  <div class="hud"><div class="speed"><strong id="speed">000</strong><span>KM/H</span></div><div class="gear" id="gear">D</div></div>
+  <div id="map" class="map hidden"><div class="map-title">WORLD OVERVIEW <span> M TO CLOSE</span></div><canvas id="map-canvas" width="300" height="220"></canvas></div>
+  <div class="toast" id="toast">NodeNG sandbox ready</div>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
