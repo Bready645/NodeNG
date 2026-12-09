@@ -282,8 +282,6 @@ function buildChassis() {
     beams.push(beam);
   });
 
-  // Cross-bracing between opposite wheel carriers resists twisting without locking travel.
-  [[8,9],[10,11]].forEach(([a,b]) => addBeam(a,b,0.2,2.8,"axle"));
 }
 
 function disposeVehicleVisuals() {
@@ -480,10 +478,30 @@ function integrateNode(node, dt) {
   node.force.set(0, -GRAVITY / node.invMass, 0);
 }
 
+function applySuspensionForces(dt) {
+  for (const beam of beams) {
+    if (beam.kind !== "suspension" || beam.broken) continue;
+    const anchorNode = chassisOrWheel(beam.a);
+    const wheelNode = chassisOrWheel(beam.b);
+    const delta = wheelNode.pos.clone().sub(anchorNode.pos);
+    const length = delta.length();
+    if (length < 1e-5) continue;
+    const direction = delta.multiplyScalar(1 / length);
+    const anchorVelocity = anchorNode.pos.clone().sub(anchorNode.prev).multiplyScalar(1 / dt);
+    const wheelVelocity = wheelNode.pos.clone().sub(wheelNode.prev).multiplyScalar(1 / dt);
+    const relativeSpeed = wheelVelocity.sub(anchorVelocity).dot(direction);
+    const springForce = -185 * (length - beam.rest) - 25 * relativeSpeed;
+    const force = direction.multiplyScalar(springForce);
+    wheelNode.force.add(force);
+    anchorNode.force.sub(force);
+  }
+}
+
 function solveBeams() {
   for (let iteration = 0; iteration < 8; iteration++) {
     for (const beam of beams) {
       if (beam.broken) continue;
+      if (beam.kind === "suspension") continue; // suspension is solved as a spring-damper, not a rigid beam
       const a = chassisOrWheel(beam.a);
       const b = chassisOrWheel(beam.b);
       const delta = b.pos.clone().sub(a.pos);
@@ -616,6 +634,7 @@ function physicsStep(dt) {
   steeringAngle = THREE.MathUtils.damp(steeringAngle, steerInput, 7.5, dt);
 
   updateTireForces(dt, throttle, brake, steeringAngle);
+  applySuspensionForces(dt);
 
   chassis.forEach(node => integrateNode(node, dt));
   wheelNodes.forEach(node => integrateNode(node, dt));
@@ -655,7 +674,7 @@ function physicsStep(dt) {
   updateDetachedParts(dt);
 }
 
-function updateVisuals() {
+function updateVisuals(frameDt = FIXED_STEP) {
   const position = chassisGeometry.attributes.position;
   for (let i = 0; i < 8; i++) {
     const p = chassis[i].pos;
@@ -689,7 +708,7 @@ function updateVisuals() {
     wheel.group.rotation.set(0, vehicleYaw + (wheel.front ? -steeringAngle * 0.52 : 0), 0);
     wheel.spinGroup.rotation.set(wheel.spin, 0, 0);
     const velocity = node.pos.clone().sub(node.prev);
-    wheel.spin += Math.abs(velocity.dot(forward)) / Math.max(0.2, wheelRadius) * (Math.sign(velocity.dot(forward)) || 1);
+    wheel.spin += velocity.dot(forward) * (frameDt / FIXED_STEP) / Math.max(0.2, wheelRadius);
   });
 
   $("#speed").textContent = String(Math.round(Math.abs(vehicleSpeed) * 3.6)).padStart(3, "0");
@@ -793,7 +812,7 @@ function loop() {
       physicsStep(FIXED_STEP);
       accumulator -= FIXED_STEP;
     }
-    updateVisuals();
+    updateVisuals(frameDt);
   }
   updateCamera(frameDt);
   renderer.render(scene, camera);
