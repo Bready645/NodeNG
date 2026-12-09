@@ -181,6 +181,12 @@ const car = {
 };
 
 function makeCar(type = 'coupe') {
+  vehicle.traverse((object) => {
+    if (!object.isMesh) return;
+    object.geometry?.dispose();
+    if (Array.isArray(object.material)) object.material.forEach((item) => item.dispose());
+    else object.material?.dispose();
+  });
   vehicle.clear();
   wheels = [];
   car.pos.set(0, 0.9, 0);
