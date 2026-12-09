@@ -486,6 +486,11 @@ function applySuspensionForces(dt) {
     const delta = wheelNode.pos.clone().sub(anchorNode.pos);
     const length = delta.length();
     if (length < 1e-5) continue;
+    if (length > beam.rest * beam.breakRatio || length < beam.rest * 0.22) {
+      beam.broken = true;
+      damageLevel += 0.2;
+      continue;
+    }
     const direction = delta.multiplyScalar(1 / length);
     const anchorVelocity = anchorNode.pos.clone().sub(anchorNode.prev).multiplyScalar(1 / dt);
     const wheelVelocity = wheelNode.pos.clone().sub(wheelNode.prev).multiplyScalar(1 / dt);
@@ -633,13 +638,13 @@ function physicsStep(dt) {
   const brake = keys.Space ? 1 : 0;
   steeringAngle = THREE.MathUtils.damp(steeringAngle, steerInput, 7.5, dt);
 
+  const damageBeforeBeams = damageLevel;
   updateTireForces(dt, throttle, brake, steeringAngle);
   applySuspensionForces(dt);
 
   chassis.forEach(node => integrateNode(node, dt));
   wheelNodes.forEach(node => integrateNode(node, dt));
 
-  const damageBeforeBeams = damageLevel;
   solveBeams();
   const beamDamage = damageLevel - damageBeforeBeams;
   if (beamDamage > 0) detachDamagedParts(beamDamage, true);
