@@ -36,7 +36,7 @@ const material = (color, roughness = 0.85) => new THREE.MeshStandardMaterial({ c
 const groundGeometry = new THREE.PlaneGeometry(1200, 1200, 120, 120);
 const ground = new THREE.Mesh(groundGeometry, material(0x647a55));
 ground.rotation.x = -Math.PI / 2;
-ground.position.y = -0.06;
+ground.position.y = 0;
 scene.add(ground);
 const terrainPositions = groundGeometry.attributes.position;
 function deformTerrainAt(worldX, worldZ, depth = 0.08, radius = 2.8) {
@@ -725,7 +725,7 @@ function updateVisuals() {
 }
 
 function throttleGearLabel() {
-  if ((keys.KeyS || keys.ArrowDown) && Math.abs(vehicleSpeed) < 1) return "R";
+  if (vehicleSpeed < -0.5 || ((keys.KeyS || keys.ArrowDown) && Math.abs(vehicleSpeed) < 1)) return "R";
   return String(currentGear);
 }
 
