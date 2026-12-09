@@ -66,6 +66,7 @@ for (let p = -295; p <= 295; p += 12) {
   dashes.setMatrixAt(dashIndex++, dashDummy.matrix);
 }
 dashes.count = dashIndex;
+dashes.instanceMatrix.needsUpdate = true;
 scene.add(dashes);
 
 let seed = 8271;
@@ -102,6 +103,7 @@ for (let i = 0; i < 34; i++) {
 }
 buildingMeshes.forEach((mesh, i) => {
   mesh.count = buildingCounts[i];
+  mesh.instanceMatrix.needsUpdate = true;
   scene.add(mesh);
 });
 
@@ -134,6 +136,8 @@ for (let i = 0; i < treeCount; i++) {
 }
 trunkMesh.count = treesPlaced;
 crownMesh.count = treesPlaced;
+trunkMesh.instanceMatrix.needsUpdate = true;
+crownMesh.instanceMatrix.needsUpdate = true;
 scene.add(trunkMesh, crownMesh);
 
 const hillMesh = new THREE.InstancedMesh(
@@ -151,6 +155,7 @@ for (let i = 0; i < 22; i++) {
   dummy.updateMatrix();
   hillMesh.setMatrixAt(i, dummy.matrix);
 }
+hillMesh.instanceMatrix.needsUpdate = true;
 scene.add(hillMesh);
 
 const vehicle = new THREE.Group();
