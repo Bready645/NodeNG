@@ -268,10 +268,12 @@ function buildChassis() {
   const anchors = [0,1,2,3];
   wheelNodes.forEach((node, i) => {
     const anchor = anchors[i];
+    const initialLength = chassis[anchor].pos.distanceTo(node.pos);
     const beam = {
       a: anchor,
       b: i + 8,
-      rest: 0.48,
+      rest: initialLength,
+      baseRest: initialLength,
       stiffness: 0.24,
       breakRatio: 2.7,
       kind: "suspension",
@@ -361,21 +363,23 @@ function makeCar(type = "coupe") {
   wheels = [];
   for (let i = 0; i < 4; i++) {
     const wheelGroup = new THREE.Group();
+    const spinGroup = new THREE.Group();
     const tire = new THREE.Mesh(
       new THREE.CylinderGeometry(WHEEL_RADIUS, WHEEL_RADIUS, 0.34, 16),
       material(0x171a1c, 0.96)
     );
     // Cylinder's native axis is Y; rotate it so the axle lies across the car on X.
     tire.rotation.z = Math.PI / 2;
-    wheelGroup.add(tire);
+    spinGroup.add(tire);
     const hub = new THREE.Mesh(
       new THREE.CylinderGeometry(0.21, 0.21, 0.36, 12),
       material(0x92999b, 0.45)
     );
     hub.rotation.z = Math.PI / 2;
-    wheelGroup.add(hub);
+    spinGroup.add(hub);
+    wheelGroup.add(spinGroup);
     vehicleVisuals.add(wheelGroup);
-    wheels.push({ group: wheelGroup, spin: 0, front: i >= 2, side: i % 2 === 0 ? -1 : 1 });
+    wheels.push({ group: wheelGroup, spinGroup, spin: 0, front: i >= 2, side: i % 2 === 0 ? -1 : 1 });
   }
 
   engineRPM = 900;
@@ -681,9 +685,9 @@ function updateVisuals() {
   wheels.forEach((wheel, i) => {
     const node = wheelNodes[i];
     wheel.group.position.copy(node.pos);
-    wheel.group.rotation.order = "YXZ";
-    wheel.group.rotation.y = vehicleYaw + (wheel.front ? -steeringAngle * 0.52 : 0);
-    wheel.group.rotation.x = wheel.spin;
+    // Steering pivot turns around world-up; the nested wheel spins independently around its axle.
+    wheel.group.rotation.set(0, vehicleYaw + (wheel.front ? -steeringAngle * 0.52 : 0), 0);
+    wheel.spinGroup.rotation.set(wheel.spin, 0, 0);
     const velocity = node.pos.clone().sub(node.prev);
     wheel.spin += Math.abs(velocity.dot(forward)) / Math.max(0.2, wheelRadius) * (Math.sign(velocity.dot(forward)) || 1);
   });
@@ -743,7 +747,7 @@ $("#suspension").addEventListener("input", event => {
   const scale = Number(event.target.value);
   $("#susp-value").value = scale.toFixed(2) + "×";
   beams.filter(beam => beam.kind === "suspension").forEach(beam => {
-    beam.rest = 0.48 * scale;
+    beam.rest = beam.baseRest * scale;
   });
 });
 $("#menu-toggle").addEventListener("click", () => $("#panel").classList.toggle("closed"));
