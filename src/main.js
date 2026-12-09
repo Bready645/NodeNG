@@ -189,6 +189,7 @@ const clock = new THREE.Clock();
 const FIXED_STEP = 1 / 120;
 const GRAVITY = 19.2;
 const WHEEL_RADIUS = 0.46;
+let wheelRadius = WHEEL_RADIUS;
 const HALF_WIDTH = 0.98;
 const HALF_LENGTH = 1.82;
 
@@ -377,6 +378,7 @@ function makeCar(type = "coupe") {
   }
 
   engineRPM = 900;
+  wheelRadius = WHEEL_RADIUS;
   currentGear = 1;
   shiftTimer = 0;
   damageLevel = 0;
@@ -555,7 +557,7 @@ function updateTireForces(dt, throttle, brake, steer) {
     // Lateral grip removes sideways slip; longitudinal grip transfers engine/brake force.
     const lateralGrip = 1 - Math.min(0.96, Math.abs(tireSide) * 0.075);
     const corrected = velocity.clone().addScaledVector(tireRight, -tireSide * (0.68 + lateralGrip * 0.22));
-    if (node.pos.y <= WHEEL_RADIUS + 0.025) {
+    if (node.pos.y <= wheelRadius + 0.025) {
       if (i < 2) corrected.addScaledVector(forward, driveAcceleration * dt);
       else corrected.addScaledVector(forward, driveAcceleration * dt * 0.08);
       if (brake) corrected.addScaledVector(forward, -Math.sign(longitudinal) * Math.min(Math.abs(longitudinal), brakeStrength * dt));
@@ -610,12 +612,12 @@ function physicsStep(dt) {
   solveBeams();
 
   chassis.forEach(node => applyTerrainAndObstacleCollision(node, 0.12));
-  wheelNodes.forEach(node => applyTerrainAndObstacleCollision(node, WHEEL_RADIUS));
+  wheelNodes.forEach(node => applyTerrainAndObstacleCollision(node, wheelRadius));
 
   // Keep the wheel contact patches from sinking through the ground and add tire rolling resistance.
   wheelNodes.forEach((node, i) => {
-    if (node.pos.y <= WHEEL_RADIUS + 0.001) {
-      node.pos.y = WHEEL_RADIUS;
+    if (node.pos.y <= wheelRadius + 0.001) {
+      node.pos.y = wheelRadius;
       const velocity = node.pos.clone().sub(node.prev);
       velocity.x *= 0.985;
       velocity.z *= 0.985;
@@ -667,11 +669,13 @@ function updateVisuals() {
     wheel.group.rotation.y = vehicleYaw + (wheel.front ? -steeringAngle * 0.52 : 0);
     wheel.group.rotation.x = wheel.spin;
     const velocity = node.pos.clone().sub(node.prev);
-    wheel.spin += velocity.length() / WHEEL_RADIUS * (Math.sign(velocity.dot(forward)) || 1);
+    wheel.spin += Math.abs(velocity.dot(forward)) / Math.max(0.2, wheelRadius) * (Math.sign(velocity.dot(forward)) || 1);
   });
 
   $("#speed").textContent = String(Math.round(Math.abs(vehicleSpeed) * 3.6)).padStart(3, "0");
   $("#gear").textContent = throttleGearLabel();
+  const rpmDisplay = $("#rpm");
+  if (rpmDisplay) rpmDisplay.textContent = String(Math.round(engineRPM)).padStart(4, "0");
 }
 
 function throttleGearLabel() {
@@ -716,6 +720,7 @@ $("#paint").addEventListener("input", event => {
 $("#wheel-size").addEventListener("input", event => {
   const scale = Number(event.target.value);
   $("#wheel-value").value = scale.toFixed(2) + "×";
+  wheelRadius = WHEEL_RADIUS * scale;
   wheels.forEach(wheel => wheel.group.scale.setScalar(scale));
 });
 $("#suspension").addEventListener("input", event => {
