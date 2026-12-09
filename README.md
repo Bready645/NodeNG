@@ -4,27 +4,28 @@
 
 ## Play online
 
-GitHub Pages: https://bready645.github.io/NodeNG/
-
-The site is deployed from the `main` branch and repository root. It is a static web app; no server installation is required to play the current prototype.
+https://bready645.github.io/NodeNG/
 
 ## Run locally
 
-Use a local static server, such as the Live Server extension in VS Code, and open the local address it provides. The app loads Three.js from jsDelivr, so an internet connection is required.
+Serve the repository root with a static server such as VS Code Live Server. The game imports Three.js from jsDelivr, so an internet connection is required.
 
-## Current prototype
+## Physics preview 0.2.0
 
-- 3D test environment with roads, buildings, trees and distant hills.
-- Three selectable vehicle presets.
-- Keyboard driving, steering, handbrake and reset.
-- Follow camera and free-camera mode.
-- Vehicle paint, wheel-size and suspension-height controls.
-- Basic building collision response and early visual body deformation.
-- World overview map and live speed/FPS display.
-- Fixed-step 60 Hz vehicle update.
-- Instanced environment geometry to reduce draw calls.
-- Reduced pixel ratio and disabled real-time shadows for better browser performance.
-- Responsive controls for smaller screens.
+This update replaces the old kinematic car movement with an experimental node-and-beam vehicle prototype:
+
+- Eight chassis particles connected by structural beams and diagonal braces.
+- Four independent wheel particles connected to the chassis by separate suspension links.
+- A fixed 120 Hz physics step with Verlet-style particle integration.
+- Basic tire grip, lateral slip reduction, rolling resistance and drive/braking forces.
+- Front wheel steering around the vertical axis, wheel rotation around the axle, and wheel positions following their own suspension particles.
+- A simple automatic multi-ratio gearbox and engine RPM estimate.
+- Structural beam strain and break thresholds.
+- Breakaway hood and bumpers for prototype component detachment.
+- Heightfield terrain groundwork: severe chassis impacts can leave small dents in the ground mesh.
+- Vehicle paint, wheel-size and suspension-height tuning.
+- Free camera, world map, speed, gear and RPM HUD.
+- Instanced scenery and reduced pixel ratio to help browser performance.
 
 ## Controls
 
@@ -32,7 +33,7 @@ Use a local static server, such as the Live Server extension in VS Code, and ope
 |---|---|
 | W / S | Accelerate / reverse |
 | A / D | Steer |
-| Space | Handbrake |
+| Space | Brake |
 | R | Reset vehicle |
 | V | Toggle free camera |
 | M | Toggle world map |
@@ -40,16 +41,6 @@ Use a local static server, such as the Live Server extension in VS Code, and ope
 | Free camera: Shift | Move faster |
 | Free camera: Ctrl | Move down |
 
-## Roadmap
+## Important prototype limitations
 
-1. Replace prototype vehicle movement with a more complete vehicle physics simulation.
-2. Build a true node-and-spring soft-body chassis with visible deformation and damage.
-3. Improve suspension, tires, wheel contact, grip and collision handling.
-4. Add a larger streamed world with varied terrain, roads and points of interest.
-5. Expand vehicle spawning, tuning, parts and paint customization.
-6. Add save/load, graphics settings and accessibility options.
-7. Design multiplayer after the single-player simulation is stable.
-
-## Technical notes
-
-The current vehicle is still an early prototype: its body deformation is visual, the wheels do not yet have full independent suspension physics, and collisions are simplified. The instanced environment and fixed-step update improve the foundation, but performance will vary by device and browser. This is not yet a physically accurate soft-body simulation.
+This is an early custom physics implementation, not a production-grade vehicle simulator. The chassis uses a small number of particles and beams, tire forces are simplified, collision handling is approximate, and the gearbox is a basic automatic model. Detachable parts and terrain dents are early demonstrations. The next steps are improved collision geometry, stable suspension tuning, tire contact modelling, component constraints, and profiling across browsers and devices.
