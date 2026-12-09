@@ -33,10 +33,26 @@ sun.position.set(-90, 150, 80);
 scene.add(sun);
 
 const material = (color, roughness = 0.85) => new THREE.MeshStandardMaterial({ color, roughness });
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(1200, 1200), material(0x647a55));
+const groundGeometry = new THREE.PlaneGeometry(1200, 1200, 120, 120);
+const ground = new THREE.Mesh(groundGeometry, material(0x647a55));
 ground.rotation.x = -Math.PI / 2;
 ground.position.y = -0.06;
 scene.add(ground);
+const terrainPositions = groundGeometry.attributes.position;
+function deformTerrainAt(worldX, worldZ, depth = 0.08, radius = 2.8) {
+  // Heightfield groundwork: dents are stored in the ground mesh's local Z (world Y after rotation).
+  for (let i = 0; i < terrainPositions.count; i++) {
+    const dx = terrainPositions.getX(i) - worldX;
+    const dz = -terrainPositions.getY(i) - worldZ;
+    const distance = Math.hypot(dx, dz);
+    if (distance >= radius) continue;
+    const falloff = 1 - distance / radius;
+    const current = terrainPositions.getZ(i);
+    terrainPositions.setZ(i, Math.min(current, -depth * falloff * falloff));
+  }
+  terrainPositions.needsUpdate = true;
+  groundGeometry.computeVertexNormals();
+}
 
 const roadMat = material(0x30383d);
 const roadLineMat = material(0xd4d0b9);
@@ -175,7 +191,7 @@ const GRAVITY = 19.2;
 const WHEEL_RADIUS = 0.46;
 const HALF_WIDTH = 0.98;
 const HALF_LENGTH = 1.82;
-const keys = Object.create(null);
+
 
 const chassis = [];
 const wheelNodes = [];
@@ -268,6 +284,7 @@ function buildChassis() {
 }
 
 function disposeVehicleVisuals() {
+  components.forEach(component => { if (component.mesh.parent) component.mesh.parent.remove(component.mesh); });
   vehicleVisuals.traverse(object => {
     if (!object.isMesh) return;
     object.geometry?.dispose();
@@ -276,7 +293,6 @@ function disposeVehicleVisuals() {
   });
   vehicleVisuals.clear();
   components.forEach(component => {
-    if (component.mesh.parent) component.mesh.parent.remove(component.mesh);
     component.mesh.geometry.dispose();
     component.mesh.material.dispose();
   });
@@ -465,6 +481,10 @@ function solveBeams() {
       if (strain > beam.breakRatio) {
         beam.broken = true;
         damageLevel += beam.kind === "suspension" ? 0.2 : 0.08;
+        if (beam.kind === "chassis") {
+          const impactPoint = a.pos.clone().add(b.pos).multiplyScalar(0.5);
+          deformTerrainAt(impactPoint.x, impactPoint.z, 0.035, 1.8);
+        }
         continue;
       }
       const correction = delta.multiplyScalar((length - beam.rest) / length * beam.stiffness);
@@ -614,6 +634,7 @@ function physicsStep(dt) {
   const chassisBottom = chassis.slice(0,4).reduce((sum, node) => sum + node.pos.y, 0) / 4;
   if (chassisBottom < 0.54) {
     detachDamagedParts(Math.min(0.035, (0.54 - chassisBottom) * 0.05));
+    if (chassisBottom < 0.32) deformTerrainAt(center.x, center.z, 0.045, 2.2);
   }
   updateDetachedParts(dt);
 }
