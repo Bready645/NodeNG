@@ -33,10 +33,10 @@ addEventListener('resize',resize);resize();
 function makeVehicle(type='coupe'){
  vehicleType=type;const specs={coupe:{mass:1.0,length:174,width:55,wheel:24,power:1,top:230,color:'#d84f3d'},pickup:{mass:1.35,length:205,width:64,wheel:27,power:.82,top:185,color:'#c7a66b'},rally:{mass:.86,length:166,width:52,wheel:25,power:1.18,top:255,color:'#568c72'}};
  const s=specs[type]||specs.coupe, x=cameraX+W*.32, gy=terrainY(x);
- const v={...s,x,y:gy-95,vx:0,vy:0,angle:0,av:0,damage:0,engine:900,gear:1,spin:0,steer:0,parts:[],nodes:[],beams:[],wheelRadius:s.wheel*wheelScale,broken:false};
+ const v={...s,x,y:gy-s.wheel*wheelScale,vx:0,vy:0,angle:0,av:0,damage:0,engine:900,gear:1,spin:0,steer:0,parts:[],nodes:[],beams:[],wheelRadius:s.wheel*wheelScale,broken:false};
  const L=s.length*.43, roofY=-s.width*.9, floorY=-s.width*.12;
  const pts=[[-L,floorY],[L*.82,floorY],[-L*.8,roofY],[L*.42,roofY]];
- v.nodes=pts.map(([dx,dy])=>({x:x+dx,y:gy+dy,px:x+dx,py:gy+dy}));
+ v.nodes=pts.map(([dx,dy])=>({x:x+dx,y:v.y+dy,px:x+dx,py:v.y+dy}));
  const links=[[0,1],[0,2],[2,3],[3,1],[0,3],[1,2]];
  v.beams=links.map(([a,b])=>({a,b,len:Math.hypot(pts[a][0]-pts[b][0],pts[a][1]-pts[b][1]),strength:1,broken:false}));
  v.wheels=[{x:x-L*.55,y:gy-10,px:x-L*.55,py:gy-10,front:false,spin:0},{x:x+L*.57,y:gy-10,px:x+L*.57,py:gy-10,front:true,spin:0}];
