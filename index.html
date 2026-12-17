@@ -15,7 +15,7 @@
   <header class="topbar">
     <a class="brand" href="./">NODE<span>NG</span><small>2D PHYSICS LAB</small></a>
     <div class="top-status"><i></i> SANDBOX <span id="fps">-- FPS</span></div>
-    <button id="menu-toggle" class="icon-btn" aria-label="Toggle controls">☰</button>
+    <div class="top-actions"><button id="garage-open" class="top-action">GARAGE</button><button id="radial-open" class="top-action">QUICK MENU <kbd>Q</kbd></button><button id="menu-toggle" class="icon-btn" aria-label="Toggle controls">☰</button></div>
   </header>
   <section id="home" class="home-screen">
     <div class="home-copy">
@@ -61,6 +61,59 @@
     <p class="help"><kbd>A</kbd><kbd>D</kbd> / <kbd>←</kbd><kbd>→</kbd> Drive & steer<br><kbd>S</kbd> / <kbd>↓</kbd> Brake / reverse<br><kbd>SPACE</kbd> Handbrake<br><kbd>R</kbd> Reset vehicle<br><kbd>F</kbd> Flip vehicle<br><kbd>H</kbd> Hide interface<br><kbd>+ / −</kbd> Zoom</p>
     <div class="panel-foot">NODE NG <span>2D PHYSICS · 0.3.0</span></div>
   </aside>
+  <section id="radial-menu" class="radial-overlay hidden" aria-label="Quick action menu">
+    <div class="radial-backdrop"></div>
+    <div class="radial-wheel">
+      <div class="radial-ring"></div>
+      <button class="radial-item r-garage" data-action="garage"><span>▤</span><b>GARAGE</b><small>Vehicles & tuning</small></button>
+      <button class="radial-item r-reset" data-action="reset"><span>↻</span><b>RESET</b><small>Reset vehicle</small></button>
+      <button class="radial-item r-repair" data-action="repair"><span>✚</span><b>REPAIR</b><small>Restore condition</small></button>
+      <button class="radial-item r-slow" data-action="slow"><span>◷</span><b>SLOW MOTION</b><small>Physics speed</small></button>
+      <button class="radial-item r-damage" data-action="damage"><span>▧</span><b>DAMAGE</b><small>Toggle damage</small></button>
+      <button class="radial-item r-flip" data-action="flip"><span>⤴</span><b>FLIP</b><small>Upright vehicle</small></button>
+      <div class="radial-center"><strong>NODE<span>NG</span></strong><small>QUICK MENU</small><button id="radial-close">CLOSE</button></div>
+    </div>
+    <div class="radial-tip">PRESS <kbd>Q</kbd> OR <kbd>ESC</kbd> TO CLOSE</div>
+  </section>
+  <section id="garage" class="garage-overlay hidden" aria-label="Vehicle garage">
+    <div class="garage-shell">
+      <header class="garage-header">
+        <div class="garage-brand">NODE<span>NG</span><small>VEHICLE CONFIGURATION</small></div>
+        <div class="garage-heading"><small>VEHICLE WORKSHOP / 01</small><h2>GARAGE</h2></div>
+        <button id="garage-close" class="garage-close" aria-label="Close garage">×</button>
+      </header>
+      <div class="garage-layout">
+        <aside class="garage-sidebar">
+          <div class="garage-side-title">YOUR VEHICLES <span>03</span></div>
+          <button class="garage-car-choice selected" data-vehicle="coupe"><span class="car-thumb coupe-thumb"></span><span><b>NG COUPE</b><small>SPORT / RWD</small></span><i>›</i></button>
+          <button class="garage-car-choice" data-vehicle="pickup"><span class="car-thumb pickup-thumb"></span><span><b>NG UTILITY</b><small>UTILITY / AWD</small></span><i>›</i></button>
+          <button class="garage-car-choice" data-vehicle="rally"><span class="car-thumb rally-thumb"></span><span><b>NG RALLY</b><small>RALLY / AWD</small></span><i>›</i></button>
+          <div class="garage-side-note"><span class="status-dot"></span> VEHICLE READY <small>NODE NG WORKSHOP</small></div>
+        </aside>
+        <div class="garage-main">
+          <div class="garage-preview">
+            <div class="preview-top"><span>VEHICLE PREVIEW</span><span>01 / 03</span></div>
+            <div class="preview-grid"></div>
+            <div id="garage-car-art" class="garage-car-art">
+              <svg viewBox="0 0 760 300" aria-hidden="true"><ellipse cx="380" cy="248" rx="285" ry="22" fill="#080d11" opacity=".35"/><path d="M90 208 122 157Q145 137 220 131L292 78Q325 52 405 58L510 72Q560 80 592 134L655 157 685 202 678 228 80 228Z" fill="#d84f3d" stroke="#f18a72" stroke-width="4"/><path d="M302 87Q332 66 404 70L490 82Q526 90 551 135L271 135Z" fill="#263944" stroke="#9db0b8" stroke-width="3"/><path d="M100 187 164 179 151 211 89 211Z" fill="#f4e5c5"/><path d="M602 171 665 181 673 207 615 207Z" fill="#f5c17a"/><circle cx="220" cy="225" r="48" fill="#11171b" stroke="#75838a" stroke-width="8"/><circle cx="220" cy="225" r="22" fill="#aab4b8"/><circle cx="570" cy="225" r="48" fill="#11171b" stroke="#75838a" stroke-width="8"/><circle cx="570" cy="225" r="22" fill="#aab4b8"/></svg>
+            </div>
+            <div class="preview-name"><b id="garage-vehicle-name">NG COUPE</b><span id="garage-vehicle-type">SPORT / REAR WHEEL DRIVE</span></div>
+          </div>
+          <div class="garage-controls">
+            <section class="garage-config">
+              <div class="config-title">CONFIGURATION <small>PERSONALIZE YOUR VEHICLE</small></div>
+              <label for="garage-paint">BODY COLOR <output id="garage-paint-value">REDLINE</output></label>
+              <div class="paint-row"><input id="garage-paint" type="color" value="#d84f3d"><span class="paint-swatches"><button data-color="#d84f3d" style="--swatch:#d84f3d" aria-label="Red paint"></button><button data-color="#e0e3e5" style="--swatch:#e0e3e5" aria-label="White paint"></button><button data-color="#303a43" style="--swatch:#303a43" aria-label="Graphite paint"></button><button data-color="#568c72" style="--swatch:#568c72" aria-label="Green paint"></button><button data-color="#d2a45d" style="--swatch:#d2a45d" aria-label="Gold paint"></button></span></div>
+              <label for="garage-wheel">WHEEL SIZE <output id="garage-wheel-value">1.00×</output></label><input id="garage-wheel" type="range" min=".8" max="1.3" step=".01" value="1">
+              <label for="garage-suspension">SUSPENSION HEIGHT <output id="garage-susp-value">1.00×</output></label><input id="garage-suspension" type="range" min=".7" max="1.4" step=".01" value="1">
+            </section>
+            <section class="garage-specs"><div class="config-title">VEHICLE DATA <small>FACTORY SPECIFICATIONS</small></div><div class="spec"><span>DRIVETRAIN</span><b id="garage-drive">RWD</b></div><div class="spec"><span>ENGINE</span><b id="garage-engine">2.0L TURBO</b></div><div class="spec"><span>POWER</span><b id="garage-power">280 HP</b></div><div class="spec"><span>WEIGHT</span><b id="garage-weight">1,240 KG</b></div><div class="spec"><span>TOP SPEED</span><b id="garage-top">230 KM/H</b></div></section>
+          </div>
+          <footer class="garage-footer"><span>CHANGES APPLY TO THE NEXT SPAWN</span><button id="garage-spawn" class="primary">SPAWN VEHICLE <b>→</b></button></footer>
+        </div>
+      </div>
+    </div>
+  </section>
   <section class="hud">
     <div class="speed"><strong id="speed">000</strong><span>KM/H</span></div>
     <div class="hud-divider"></div><div class="gear-wrap"><b id="gear">1</b><small>GEAR</small></div>
