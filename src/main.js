@@ -112,6 +112,40 @@ $('#damage-toggle').addEventListener('click',()=>{damageEnabled=!damageEnabled;$
 $('#slowmo').addEventListener('click',()=>{slow=!slow;$('#slowmo').textContent='◷ Slow motion: '+(slow?'ON':'OFF')});
 $('#menu-toggle').addEventListener('click',()=>$('#panel').classList.toggle('closed'));
 $('#close-panel').addEventListener('click',()=>$('#panel').classList.add('closed'));
-addEventListener('keydown',e=>{if(['ArrowLeft','ArrowRight','ArrowDown','Space'].includes(e.code))e.preventDefault();keys.add(e.code);if(e.repeat)return;if(e.code==='KeyR')reset();if(e.code==='KeyF')flip();if(e.code==='KeyH'){$('#panel').classList.toggle('closed');$('.topbar').style.display=$('.topbar').style.display==='none'?'flex':'none'}if(e.code==='Equal'||e.code==='NumpadAdd')zoom=clamp(zoom+.08,.7,1.5);if(e.code==='Minus'||e.code==='NumpadSubtract')zoom=clamp(zoom-.08,.7,1.5)});
+addEventListener('keydown',e=>{if(['ArrowLeft','ArrowRight','ArrowDown','Space'].includes(e.code))e.preventDefault();keys.add(e.code);if(e.repeat)return;if(e.code==='Escape'){if(!$('#garage').classList.contains('hidden'))closeGarage();else closeRadial();return}if(e.code==='KeyQ'){if($('#radial-menu').classList.contains('hidden'))openRadial();else closeRadial();return}if(e.code==='KeyG'){openGarage();return}if(e.code==='KeyR')reset();if(e.code==='KeyF')flip();if(e.code==='KeyH'){$('#panel').classList.toggle('closed');$('.topbar').style.display=$('.topbar').style.display==='none'?'flex':'none'}if(e.code==='Equal'||e.code==='NumpadAdd')zoom=clamp(zoom+.08,.7,1.5);if(e.code==='Minus'||e.code==='NumpadSubtract')zoom=clamp(zoom-.08,.7,1.5)});
 addEventListener('keyup',e=>keys.delete(e.code));addEventListener('blur',()=>keys.clear());
-start();
+
+let garageSelection='coupe';
+const garageData={
+ coupe:{name:'NG COUPE',type:'SPORT / REAR WHEEL DRIVE',drive:'RWD',engine:'2.0L TURBO',power:'280 HP',weight:'1,240 KG',top:'230 KM/H',paint:'REDLINE'},
+ pickup:{name:'NG UTILITY',type:'UTILITY / ALL WHEEL DRIVE',drive:'AWD',engine:'3.2L DIESEL',power:'210 HP',weight:'1,860 KG',top:'185 KM/H',paint:'SANDSTONE'},
+ rally:{name:'NG RALLY',type:'RALLY / ALL WHEEL DRIVE',drive:'AWD',engine:'2.0L TURBO',power:'340 HP',weight:'1,120 KG',top:'255 KM/H',paint:'RALLY GREEN'}
+};
+function openGarage(){garageSelection=vehicleType;syncGarage();$('#garage').classList.remove('hidden');$('#radial-menu').classList.add('hidden');$('#panel').classList.add('closed');}
+function closeGarage(){$('#garage').classList.add('hidden')}
+function openRadial(){closeGarage();$('#radial-menu').classList.remove('hidden');$('#panel').classList.add('closed')}
+function closeRadial(){$('#radial-menu').classList.add('hidden')}
+function syncGarage(){
+ const d=garageData[garageSelection];if(!d)return;
+ document.querySelectorAll('.garage-car-choice').forEach(b=>b.classList.toggle('selected',b.dataset.vehicle===garageSelection));
+ $('#garage-vehicle-name').textContent=d.name;$('#garage-vehicle-type').textContent=d.type;
+ $('#garage-drive').textContent=d.drive;$('#garage-engine').textContent=d.engine;$('#garage-power').textContent=d.power;$('#garage-weight').textContent=d.weight;$('#garage-top').textContent=d.top;
+ $('#garage-car-art').className='garage-car-art '+(garageSelection==='pickup'?'pickup':'');
+ const color=$('#garage-paint').value;$('#garage-car-art').querySelector('svg path').setAttribute('fill',color);
+ $('#garage-paint-value').textContent=color.toUpperCase();
+}
+function repairVehicle(){vehicle.damage=0;vehicle.vx*=.3;vehicle.vy=0;vehicle.beams.forEach(b=>b.broken=false);vehicle.parts.forEach(p=>p.detached=false);toast('Vehicle repaired')}
+document.querySelectorAll('.garage-car-choice').forEach(b=>b.addEventListener('click',()=>{garageSelection=b.dataset.vehicle;$('#garage-paint').value=garageSelection==='pickup'?'#c7a66b':garageSelection==='rally'?'#568c72':'#d84f3d';syncGarage()}));
+$('#garage-paint').addEventListener('input',e=>{paint=e.target.value;$('#garage-paint-value').textContent=paint.toUpperCase();$('#garage-car-art').querySelector('svg path').setAttribute('fill',paint)});
+document.querySelectorAll('.paint-swatches button').forEach(b=>b.addEventListener('click',()=>{$('#garage-paint').value=b.dataset.color;$('#garage-paint').dispatchEvent(new Event('input'))}));
+$('#garage-wheel').addEventListener('input',e=>{wheelScale=Number(e.target.value);$('#garage-wheel-value').textContent=wheelScale.toFixed(2)+'×';$('#wheel-size').value=wheelScale;$('#wheel-value').value=wheelScale.toFixed(2)+'×'});
+$('#garage-suspension').addEventListener('input',e=>{suspScale=Number(e.target.value);$('#garage-susp-value').textContent=suspScale.toFixed(2)+'×';$('#suspension').value=suspScale;$('#susp-value').value=suspScale.toFixed(2)+'×'});
+$('#garage-open').addEventListener('click',openGarage);$('#garage-close').addEventListener('click',closeGarage);
+$('#garage-spawn').addEventListener('click',()=>{paint=$('#garage-paint').value;$('#paint').value=paint;$('#paint-value').value=paint.toUpperCase();makeVehicle(garageSelection);closeGarage();$('#home').classList.add('hidden');toast('Vehicle delivered from garage')});
+$('#radial-open').addEventListener('click',openRadial);$('#radial-close').addEventListener('click',closeRadial);
+document.querySelectorAll('.radial-item').forEach(b=>b.addEventListener('click',()=>{
+ const action=b.dataset.action;closeRadial();
+ if(action==='garage')openGarage();if(action==='reset')reset();if(action==='repair')repairVehicle();
+ if(action==='slow'){$('#slowmo').click()}if(action==='damage')$('#damage-toggle').click();if(action==='flip')flip();
+}));
+\nstart();
