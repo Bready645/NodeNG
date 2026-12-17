@@ -1,46 +1,35 @@
-# NodeNG
+# NodeNG — 2D Vehicle Physics Sandbox
 
-**NodeNG** is an original browser-based 3D vehicle sandbox inspired by the vehicle simulation genre. It is an independent project and does not use BeamNG.drive code or assets.
+NodeNG is an original browser-based, side-view 2D vehicle physics sandbox inspired by the vehicle simulation genre. It is an independent project and does not use BeamNG.drive code or assets.
 
 ## Play online
-
 https://bready645.github.io/NodeNG/
 
 ## Run locally
+Serve the repository root with a static server such as VS Code Live Server. The game is built with HTML Canvas and vanilla JavaScript; no build step or external 3D engine is required.
 
-Serve the repository root with a static server such as VS Code Live Server. The game imports Three.js from jsDelivr, so an internet connection is required.
-
-## Physics preview 0.2.0
-
-This update replaces the old kinematic car movement with an experimental node-and-beam vehicle prototype:
-
-- Eight chassis particles connected by structural beams and diagonal braces.
-- Four independent wheel particles connected to the chassis by separate suspension links.
-- A fixed 120 Hz physics step with Verlet-style particle integration.
-- Basic tire grip, lateral slip reduction, rolling resistance and drive/braking forces.
-- Front wheel steering around the vertical axis, wheel rotation around the axle, and wheel positions following their own suspension particles.
-- A simple automatic multi-ratio gearbox and engine RPM estimate.
-- Structural beam strain and break thresholds.
-- Breakaway hood and bumpers for prototype component detachment.
-- Heightfield terrain groundwork: severe chassis impacts can leave small dents in the ground mesh.
-- Vehicle paint, wheel-size and suspension-height tuning.
-- Free camera, world map, speed, gear and RPM HUD.
-- Instanced scenery and reduced pixel ratio to help browser performance.
+## Current build: 0.3.0 — 2D conversion
+- Side-view driving sandbox with a long test facility.
+- Original coupe, utility pickup and rally vehicle selections.
+- Independent rotating wheels and visible suspension.
+- Acceleration, reverse, braking, handbrake and steering.
+- Springy chassis-node and beam structure groundwork.
+- Impact damage with visual body deformation.
+- Ramps, hills, barrels, barriers and crates.
+- Paint, wheel-size and suspension tuning.
+- Slow motion, damage toggle, reset and flip controls.
+- Responsive HUD and performance counter.
 
 ## Controls
-
 | Key | Action |
 |---|---|
-| W / S | Accelerate / reverse |
-| A / D | Steer |
-| Space | Brake |
+| A / D or Left / Right | Drive and steer |
+| S / Down | Brake / reverse |
+| Space | Handbrake |
 | R | Reset vehicle |
-| V | Toggle free camera |
-| M | Toggle world map |
-| Free camera: mouse drag | Look around |
-| Free camera: Shift | Move faster |
-| Free camera: Ctrl | Move down |
+| F | Flip vehicle |
+| H | Hide / show interface |
+| + / - | Zoom |
 
-## Important prototype limitations
-
-This is an early custom physics implementation, not a production-grade vehicle simulator. The chassis uses a small number of particles and beams, tire forces are simplified, collision handling is approximate, and the gearbox is a basic automatic model. Detachable parts and terrain dents are early demonstrations. The next steps are improved collision geometry, stable suspension tuning, tire contact modelling, component constraints, and profiling across browsers and devices.
+## Development notes
+This is an early custom physics prototype, not a production-grade vehicle simulator. The current 2D build establishes the new side-view presentation and driving loop. Next priorities include a more complete constraint-based soft-body solver, more accurate tire contact and suspension forces, improved collision response, detachable parts, vehicle configuration and performance testing across browsers.
