@@ -148,4 +148,4 @@ document.querySelectorAll('.radial-item').forEach(b=>b.addEventListener('click',
  if(action==='garage')openGarage();if(action==='reset')reset();if(action==='repair')repairVehicle();
  if(action==='slow'){$('#slowmo').click()}if(action==='damage')$('#damage-toggle').click();if(action==='flip')flip();
 }));
-\nstart();
+start();
