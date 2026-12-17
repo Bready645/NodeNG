@@ -42,7 +42,7 @@ function makeVehicle(type='coupe'){
  v.wheels=[{x:x-L*.55,y:gy-10,px:x-L*.55,py:gy-10,front:false,spin:0},{x:x+L*.57,y:gy-10,px:x+L*.57,py:gy-10,front:true,spin:0}];
  v.suspension=[{x:x-L*.55,y:gy-45,px:x-L*.55,py:gy-45,rest:35*suspScale},{x:x+L*.57,y:gy-45,px:x+L*.57,py:gy-45,rest:35*suspScale}];
  v.parts=[{name:'front bumper',x:L*.98,y:floorY-4,w:18,h:12,threshold:35,detached:false},{name:'rear bumper',x:-L*.99,y:floorY-4,w:18,h:12,threshold:42,detached:false},{name:'hood',x:L*.56,y:floorY-7,w:70,h:10,threshold:55,detached:false}];
- v.color=paint||s.color;vehicle=v;cameraX=Math.max(0,x-W*.32);toast(' '+s.name||'Vehicle spawned');updateHUD()
+ v.color=paint||s.color;vehicle=v;cameraX=Math.max(0,x-W*.32);toast('Vehicle spawned');updateHUD()
 }
 let vehicle;
 function reset(){makeVehicle(vehicleType);toast('Vehicle reset')}
